@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сетевой помощник</title>
+<style>
+:root { color-scheme: dark; font: 16px system-ui,sans-serif; background:#101613; color:#eef5ef; }
+* { box-sizing:border-box; }
+body { margin:0; }
+header { border-bottom:1px solid #304037; }
+header div, main { max-width:1180px; margin:auto; padding:20px 24px; }
+header div { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+header strong { color:#b8f69f; font-family:ui-monospace,monospace; }
+small, .muted { color:#a6b9ad; }
+h1 { font-size:clamp(2.2rem,5vw,3.8rem); letter-spacing:-.065em; margin:18px 0 28px; }
+h2 { font-size:1.2rem; margin:0 0 14px; }
+.layout { display:grid; grid-template-columns:1.25fr 1fr; gap:16px; align-items:start; }
+.side { display:grid; gap:16px; }
+section { background:#19221d; border:1px solid #304037; border-radius:16px; padding:20px; min-width:0; }
+input, textarea, button { font:inherit; border-radius:8px; }
+input, textarea { width:100%; color:inherit; background:#101613; border:1px solid #415448; padding:10px 12px; }
+textarea { resize:vertical; min-height:84px; }
+button { border:1px solid transparent; background:#b8f69f; color:#142513; font-weight:650; padding:9px 14px; cursor:pointer; }
+button.secondary { background:transparent; color:#d4eadd; border-color:#415448; }
+button:disabled { opacity:.55; cursor:wait; }
+.examples { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.examples button { font-size:.875rem; }
+.asset { padding:14px 2px; border-bottom:1px solid #304037; }
+.asset:last-child { border-bottom:0; padding-bottom:0; }
+.asset-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 12px; }
+code { color:#b8f69f; }
+.asset p { margin:6px 0; }
+pre, #answer { white-space:pre-wrap; overflow-wrap:anywhere; margin-bottom:0; }
+pre { font-size:.875rem; }
+#mode, #sources { display:block; margin-top:8px; }
+details { margin-top:8px; }
+summary { cursor:pointer; color:#d4eadd; }
+details p { white-space:pre-wrap; }
+@media (max-width:740px) { .layout { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header><div><strong>СЕТЬ / ИНВЕНТАРЬ</strong></div></header>
+<main>
+<h1>Сетевой помощник</h1>
+<div class="layout">
+<section aria-labelledby="catalog-title">
+<h2 id="catalog-title">Тестовые активы <small id="count"></small></h2>
+<input type="search" id="filter" aria-label="Поиск по каталогу" placeholder="Имя, IP или сегмент">
+<div id="assets" aria-live="polite"></div>
+</section>
+<div class="side">
+<section aria-labelledby="ask-title">
+<h2 id="ask-title">Вопрос по базе знаний</h2>
+<form id="form">
+<textarea id="question" aria-label="Вопрос по базе знаний" required maxlength="500" placeholder="Например, кто отвечает за DNS?"></textarea>
+<div class="examples">
+<button class="secondary" type="button" data-question="Что за IP 192.0.2.1?">Что за IP?</button>
+<button class="secondary" type="button" data-question="Имеет ли доступ 192.0.2.1 к 198.51.100.20?">Проверить доступ по матрице</button>
+<button class="secondary" type="button" data-question="Кто отвечает за DNS?">DNS</button>
+<button class="secondary" type="button" data-question="Когда запускается резервное копирование и какой срок хранения копий?">Резервные копии</button>
+<button class="secondary" type="button" data-question="Есть ли у гостевого Wi-Fi доступ в офисный сегмент?">Гостевой Wi-Fi</button>
+</div>
+<button type="submit">Спросить</button>
+</form>
+<div aria-live="polite"><p id="answer" hidden></p><small id="mode"></small><div id="sources"></div></div>
+</section>
+<section aria-labelledby="neighbors-title">
+<h2 id="neighbors-title">Локальные соседи</h2>
+<p class="muted">ARP-кэш компьютера, на котором запущен помощник.</p>
+<button id="neighbors" class="secondary" type="button">Прочитать ARP-кэш</button>
+<pre id="cache" aria-live="polite" hidden></pre>
+</section>
+</div>
+</div>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+let assets = [];
+
+async function request(path, options) {
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Ошибка запроса');
+  return data;
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function renderAssets() {
+  const query = byId('filter').value.trim().toLowerCase();
+  const matches = assets.filter(asset => Object.values(asset).join(' ').toLowerCase().includes(query));
+  byId('count').textContent = matches.length + ' / ' + assets.length;
+  const rows = matches.map(asset => {
+    const row = element('article', '', 'asset');
+    const head = element('div', '', 'asset-head');
+    head.append(element('strong', asset.name), element('code', asset.ip));
+    row.append(head, element('p', asset.role), element('small', [asset.id, asset.segment, asset.owner].join(' · ')));
+    return row;
+  });
+  byId('assets').replaceChildren(...(rows.length ? rows : [element('p', 'Совпадений нет', 'muted')]));
+}
+
+byId('filter').addEventListener('input', renderAssets);
+request('/api/assets').then(data => {
+  assets = data.assets;
+  renderAssets();
+}).catch(error => { byId('assets').textContent = error.message; });
+
+document.querySelectorAll('[data-question]').forEach(button => {
+  button.addEventListener('click', () => {
+    byId('question').value = button.dataset.question;
+    byId('question').focus();
+  });
+});
+
+byId('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const question = byId('question').value.trim();
+  if (!question) return;
+  const button = event.submitter;
+  button.disabled = true;
+  byId('answer').hidden = false;
+  byId('answer').textContent = 'Ищу в документах…';
+  byId('sources').replaceChildren();
+  byId('mode').textContent = '';
+  try {
+    const data = await request('/api/ask', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question}),
+    });
+    byId('answer').textContent = data.answer;
+    byId('mode').textContent = data.mode;
+    byId('sources').replaceChildren(...data.sources.map(source => {
+      const item = document.createElement('details');
+      item.append(
+        element('summary', source.title),
+        element('small', [source.file, source.id].join(' · ')),
+        element('p', source.content),
+      );
+      return item;
+    }));
+  } catch (error) {
+    byId('answer').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+byId('neighbors').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  byId('cache').hidden = false;
+  byId('cache').textContent = 'Читаю ARP-кэш…';
+  try {
+    const data = await request('/api/neighbors');
+    const output = data.output || 'ARP-кэш пуст.';
+    byId('cache').textContent = data.container ? 'ARP-кэш контейнера.\n' + output : output;
+  } catch (error) {
+    byId('cache').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

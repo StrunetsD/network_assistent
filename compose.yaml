@@ -1,0 +1,14 @@
+services:
+  assistant:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
+      NETWORK_ASSISTANT_CONTAINER: "1"
+      NETWORK_ASSISTANT_DB: /app/data/network.sqlite3
+    volumes:
+      - network-data:/app/data
+
+volumes:
+  network-data:

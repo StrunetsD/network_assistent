@@ -1,0 +1,7 @@
+*
+!app.py
+!assets.json
+!index.html
+!knowledge/
+!knowledge/*.md
+!storage.py
